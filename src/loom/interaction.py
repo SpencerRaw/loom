@@ -1,4 +1,4 @@
-"""Interaction Models for Loom.
+"""Interaction Models for 念念.
 
 Touch and voice interaction designed for elderly users.
 Models capture the specific motor and speech patterns of older adults.
@@ -114,7 +114,7 @@ class ElderlyTouchRecognizer:
 
 
 class VoiceCommand(Enum):
-    """Voice commands recognized by Loom."""
+    """Voice commands recognized by 念念."""
     GO_HOME = ("go home", "Return to home world")
     LOOK_AROUND = ("look around", "Scan current scene")
     GO_TO = ("go to", "Navigate to a named place")

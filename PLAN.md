@@ -1,4 +1,4 @@
-# Loom — Product Plan
+# 念念 NianNian — Product Plan
 
 > **Tagline**: Worlds that remember you.
 > **Status**: Concept / MVP (pre-seed)
@@ -14,7 +14,7 @@ The elderly are locked out of the digital world. Apps are designed for 25-year-o
 
 Google's Genie, DeepMind's Gen, and the emerging class of generative world models can turn a single image into an explorable interactive environment. What if that technology wasn't used to build the next Fortnite — but to build worlds for your grandmother?
 
-**Loom** is an AI-native app for the elderly. Point your phone at a photo, a window, or a memory, and Loom generates a living world you can explore — slowly, gently, at your own pace. No controllers. No time pressure. Just your finger, your voice, and a world that knows you.
+**念念 (NianNian)** is an AI-native app for the elderly. Point your phone at a photo, a window, or a memory, and 念念 generates a living world you can explore — slowly, gently, at your own pace. No controllers. No time pressure. Just your finger, your voice, and a world that knows you.
 
 ---
 
@@ -24,7 +24,7 @@ Google's Genie, DeepMind's Gen, and the emerging class of generative world model
 ```
 [Grandma takes photo of old family album]
               ↓
-[Loom's world model: generates 3D scene from 2D image]
+[念念's world model: generates 3D scene from 2D image]
               ↓
 [Interactive world: her childhood street, her wedding venue,
  the park where she walked her first dog]
@@ -33,7 +33,7 @@ Google's Genie, DeepMind's Gen, and the emerging class of generative world model
 ```
 
 - Take a photo of anything — a physical photo, a painting, a view from the window
-- Loom's world model extrapolates the scene into a 3D explorable environment
+- 念念's world model extrapolates the scene into a 3D explorable environment
 - The world is "filled in" with era-appropriate details (1960s cars, that specific tree that used to be there)
 - AI fills gaps with culturally and temporally appropriate content
 
@@ -56,7 +56,7 @@ Zen Garden      Café, 1950s     Countryside     Hometown
 ```
 [Photo of a koi pond]
         ↓
-[Loom: generates a simple interactive scene]
+[念念: generates a simple interactive scene]
         ↓
 [Tap to feed the koi → they swim toward your finger
  Koi remember you → they grow over weeks
@@ -87,14 +87,17 @@ Zen Garden      Café, 1950s     Countryside     Hometown
 
 ## 4. Technical Architecture
 
+念念 uses a **hybrid architecture**: World Labs' Marble API for world generation,
+plus local procedural fallback and memory layer.
+
 ```
 ┌─────────────────────────────────────────────────────────┐
 │                   MOBILE DEVICE (Edge)                    │
 │                                                          │
 │  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐  │
-│  │ World Model  │  │ Renderer     │  │ Memory Layer │  │
-│  │ (quantized   │  │ (WebGPU/     │  │ (personalized │  │
-│  │  1-3B params)│  │  Metal)      │  │  worlds)      │  │
+│  │ Local Fall-  │  │ Renderer     │  │ Memory Layer │  │
+│  │ back Worlds  │  │ (WebGPU/     │  │ (personalized │  │
+│  │ (procedural) │  │  Metal)      │  │  worlds)      │  │
 │  └──────┬───────┘  └──────┬───────┘  └──────┬───────┘  │
 │         └─────────────────┼─────────────────┘            │
 │                    ┌──────┴──────┐                       │
@@ -103,27 +106,51 @@ Zen Garden      Café, 1950s     Countryside     Hometown
 │                    │   Voice)    │                       │
 │                    └─────────────┘                       │
 └──────────────────────────┬──────────────────────────────┘
-                           │ (optional, for generation)
+                           │
+                     Image Upload
+                           │
 ┌──────────────────────────┼──────────────────────────────┐
-│                      CLOUD                                 │
-│  ┌──────────────────┐  ┌──────────────┐  ┌───────────┐  │
-│  │ World Generation │  │ Personaliz-  │  │ Multi-User│  │
-│  │ (larger model,   │  │ ation Engine │  │ Sync      │  │
-│  │  photo→world)    │  │ (memories)   │  │ (families) │  │
-│  └──────────────────┘  └──────────────┘  └───────────┘  │
+│                    MARBLE API (World Labs)                 │
+│                                                           │
+│  1. POST /media-assets:prepareUpload  ← get signed URL   │
+│  2. PUT  image to signed URL          ← upload photo     │
+│  3. POST /worlds:generate             ← text + image     │
+│  4. GET  /operations/{id}             ← poll progress    │
+│  5. GET  /worlds/{id}                 ← get 3D world     │
+│                                                           │
+│  Model: marble-1.1 / marble-1.1-plus                     │
+│  Pricing: 1,500 credits/world (~$1.20 USD)               │
+│  Latency: 30-120 seconds                                 │
 └─────────────────────────────────────────────────────────┘
 ```
 
-### Edge Model (on-device)
-- **Size**: 1-3B parameter quantized world model (INT4, ~500MB-1.5GB)
-- **Capability**: Run pre-generated worlds at 15-30fps on iPhone 13+
-- **Memory Layer**: SQLite-based personal world state. Tracks: which birds you named, which garden path you prefer, which music you hum along to.
+### Generation Pipeline (Photo → World)
 
-### Cloud Model (generation)
-- **Size**: Larger model for initial world generation from photos
-- **Frequency**: Called only when user submits a new photo or requests a new world
-- **Latency**: 30-60 seconds to generate a world. Acceptable for "once per session" generation.
-- **Fallback**: Pre-cached worlds work fully offline.
+```
+[User takes photo] → [Upload to Marble] → [Submit generation]
+                                               ↓
+[Poll every 3s] ← [Operation: processing] → [Progress: 0→100%]
+       ↓                                            ↓
+[Timeout? 5min]                              [Completed]
+       ↓                                            ↓
+[Fallback: procedural world]              [Retrieve world data]
+                                                    ↓
+                                          [Embed in 念念 renderer]
+```
+
+### Marble API Integration (`src/loom/marble_api.py`)
+
+| Component | Description |
+|-----------|-------------|
+| `MarbleClient` | Full REST client: upload, generate, poll, retrieve |
+| `MockMarbleClient` | Fallback when no API key — simulates the flow for dev |
+| `generate_world_from_photo()` | One-shot convenience function |
+| `get_client()` | Auto-detect API key, return real or mock client |
+
+### Local Fallback (procedural)
+- When no API key is configured, 念念 falls back to procedural tile-based worlds
+- 12 pre-built scenes + 4 gentle games always available offline
+- Photo→World mode with mock client: simulates the 4-step pipeline for demos
 
 ### Interaction Stack
 - **Rendering**: WebGPU (browser) or Metal (native iOS). Low-poly with warm lighting — stylized, not photorealistic. Photorealism ages poorly on mobile + can be uncanny for elderly.
@@ -134,7 +161,7 @@ Zen Garden      Café, 1950s     Countryside     Hometown
 
 ## 5. The Memory Layer: Worlds That Remember You
 
-This is Loom's moat. Every world is personalized.
+This is 念念's moat. Every world is personalized.
 
 ```
 User visits the Garden world for the 12th time.
@@ -194,7 +221,8 @@ The world model reads these memories and weaves them into the generated environm
 ```
 src/loom/
 ├── __init__.py
-├── world_engine.py    # Procedural world generation (tile-based for MVP)
+├── marble_api.py      # World Labs Marble API client (photo → 3D world)
+├── world_engine.py    # Procedural world generation (fallback)
 ├── scenes.py          # Pre-built scene library
 ├── interaction.py     # Touch/voice interaction models
 ├── memory_layer.py    # Personalization & world state persistence
@@ -240,7 +268,7 @@ app/
 
 ## 9. Competitive Landscape
 
-| | Loom | VR (Meta Quest) | Tablet Games | Photo Apps |
+| | 念念 | VR (Meta Quest) | Tablet Games | Photo Apps |
 |---|---|---|---|---|
 | **Barrier** | Zero (phone) | High (headset) | Medium | Zero |
 | **Interaction** | Touch + Voice | Controllers | Touch | Touch |
@@ -270,7 +298,7 @@ app/
 2. **Aging tsunami**: China's 65+ population grows by 5M/year. Japan, Korea, Europe simultaneously.
 3. **Loneliness is quantifiably deadly**: WHO equates chronic loneliness to smoking 15 cigarettes/day. A world that remembers you is therapeutic.
 4. **No elderly-native AI product exists**: ChatGPT is text-heavy. Midjourney is prompt-heavy. VR is headset-heavy. The gap is massive.
-5. **Family guilt is a powerful acquisition channel**: Adult children feel guilty about not visiting. Loom gives them something they can actually do.
+5. **Family guilt is a powerful acquisition channel**: Adult children feel guilty about not visiting. 念念 gives them something they can actually do.
 
 ---
 

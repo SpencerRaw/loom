@@ -1,4 +1,4 @@
-"""Pre-built Scene Library for Loom.
+"""Pre-built Scene Library for 念念.
 
 Curated, hand-designed worlds that ship with the app.
 These are the worlds grandma sees on day one — no generation needed.

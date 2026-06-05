@@ -1,4 +1,4 @@
-"""Memory Layer for Loom — Worlds That Remember You.
+"""Memory Layer for 念念 — Worlds That Remember You.
 
 Each world stores state about the user's interactions:
 - Which birds they've named
@@ -6,7 +6,7 @@ Each world stores state about the user's interactions:
 - How many times they've visited
 - Personalized details (anniversaries, favorite colors, etc.)
 
-This is Loom's core differentiator: the world evolves around the user.
+This is 念念's core differentiator: the world evolves around the user.
 """
 
 from __future__ import annotations

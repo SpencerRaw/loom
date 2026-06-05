@@ -1,4 +1,4 @@
-"""Loom — Interactive World Model Prototype.
+"""念念 NianNian — Interactive World Model Prototype.
 
 Streamlit app demonstrating three modes:
   A. Photo → World (simulated generation)
@@ -29,7 +29,7 @@ from loom.memory_layer import (
 
 
 st.set_page_config(
-    page_title="Loom — Worlds That Remember You",
+    page_title="念念 — Worlds That Remember You",
     page_icon="🧵",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -41,13 +41,13 @@ st.markdown("""
     html, body, [class*="css"] {
         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     }
-    .loom-title {
+    .niannian-title {
         font-size: 2.5rem;
         font-weight: 600;
         letter-spacing: -0.02em;
         color: #2d2d2d;
     }
-    .loom-subtitle {
+    .niannian-subtitle {
         font-size: 1.1rem;
         color: #888;
         font-weight: 400;
@@ -117,7 +117,7 @@ generator = st.session_state.generator
 
 # --- Sidebar ---
 with st.sidebar:
-    st.markdown("## 🧵 Loom")
+    st.markdown("## 🧵 念念")
     st.caption("Worlds That Remember You")
 
     mode = st.radio(
@@ -191,7 +191,7 @@ def render_world_canvas(world: World, position: tuple[int, int] = None,
     html = f"""
     <div style="text-align:center; background:#f0ead6; border-radius:16px; padding:10px;
                 border:2px solid #d4c5a0; max-width:820px; margin:0 auto;">
-        <canvas id="loomCanvas" width="{view_w * tile_size}" height="{view_h * tile_size}"
+        <canvas id="niannianCanvas" width="{view_w * tile_size}" height="{view_h * tile_size}"
                 style="cursor:pointer; border-radius:8px;"></canvas>
         <div style="margin-top:8px; color:#666; font-size:0.9rem;">
             👆 Tap to explore · ↩️ Swipe to move · 🗣️ Voice: "go to garden"
@@ -337,37 +337,85 @@ def render_minimap(world: World, position: tuple[int, int]) -> str:
 # MODE A: PHOTO → WORLD
 # ============================================================
 if mode == "📸 Photo → World":
-    st.markdown('<p class="loom-title">📸 Photo → World</p>', unsafe_allow_html=True)
+    st.markdown('<p class="niannian-title">📸 Photo → World</p>', unsafe_allow_html=True)
     st.markdown(
-        '<p class="loom-subtitle">'
-        'Point your phone at a memory. Loom builds a world around it.'
+        '<p class="niannian-subtitle">'
+        'Upload a photo. 念念 weaves it into an explorable world.'
         '</p>',
         unsafe_allow_html=True,
     )
 
+    # --- Marble API Status ---
+    from loom.marble_api import _get_api_key
+    api_key = _get_api_key()
+    if api_key:
+        st.success(f"🟢 World Labs API connected — Photo → 3D world generation active")
+    else:
+        st.info("💡 Tip: Set WORLDLABS_API_KEY in ~/.niannian/.env to enable AI world generation from photos.")
+
     col1, col2 = st.columns([1, 2])
 
     with col1:
-        st.markdown("### 1. Describe Your Photo")
-        photo_desc = st.text_area(
-            "What's in the photo?",
-            placeholder="e.g., My grandmother's garden with roses and a birdbath...",
-            height=100,
+        st.markdown("### 1. Upload a Photo")
+        uploaded_file = st.file_uploader(
+            "Choose a photo",
+            type=["jpg", "jpeg", "png", "webp", "heic"],
             label_visibility="collapsed",
         )
 
+        photo_desc = st.text_area(
+            "Describe the photo (optional)",
+            placeholder="e.g., My grandmother's garden with roses...",
+            height=80,
+            label_visibility="collapsed",
+        )
+
+        if uploaded_file is not None:
+            st.image(uploaded_file, caption="Your photo", use_container_width=True)
+
         if st.button("🧵 Weave This World", type="primary", use_container_width=True):
-            if photo_desc.strip():
-                with st.spinner("Loom is weaving your world..."):
-                    time.sleep(1.2)  # Simulated generation time
-                    world = generate_photo_world(photo_desc, seed=hash(photo_desc) % 2**31)
+            if uploaded_file is not None or photo_desc.strip():
+                with st.spinner("念念 is weaving your world..."):
+                    # Save uploaded file to temp
+                    image_path = None
+                    if uploaded_file is not None:
+                        import tempfile
+                        with tempfile.NamedTemporaryFile(delete=False, suffix='.jpg') as tmp:
+                            tmp.write(uploaded_file.getvalue())
+                            image_path = tmp.name
+
+                    # Generate world (with Marble API if image available)
+                    world = generate_photo_world(
+                        photo_desc or "A warm, peaceful scene",
+                        seed=hash(photo_desc or "default") % 2**31,
+                        image_path=image_path,
+                    )
                     world = weaver.weave(world, profile)
                     profile.record_visit(world.name)
                     st.session_state.current_world = world
                     st.session_state.explorer_position = (world.width // 2, world.height // 2)
-                st.success(f"World woven: {world.name}")
+
+                    # Cleanup temp file
+                    if image_path:
+                        try:
+                            os.unlink(image_path)
+                        except OSError:
+                            pass
+
+                # Check if Marble world was attached
+                marble_info = None
+                for elem in world.interactive_elements:
+                    if elem.get("type") == "marble_world":
+                        marble_info = elem
+                        break
+
+                if marble_info:
+                    st.success(f"✨ AI world generated: {world.name}")
+                    st.markdown(f'<div class="memory-whisper">🔗 <a href="{marble_info["embed_url"]}" target="_blank">Open 3D world in Marble</a></div>', unsafe_allow_html=True)
+                else:
+                    st.success(f"World woven: {world.name} (procedural)")
             else:
-                st.warning("Describe your photo first.")
+                st.warning("Upload a photo or describe what you want to see.")
 
     with col2:
         st.markdown("### 2. Your Generated World")
@@ -425,9 +473,9 @@ if mode == "📸 Photo → World":
 # MODE B: EXPLORE PRE-BUILT WORLDS
 # ============================================================
 elif mode == "🌿 Explore Worlds":
-    st.markdown('<p class="loom-title">🌿 Explore Worlds</p>', unsafe_allow_html=True)
+    st.markdown('<p class="niannian-title">🌿 Explore Worlds</p>', unsafe_allow_html=True)
     st.markdown(
-        '<p class="loom-subtitle">'
+        '<p class="niannian-subtitle">'
         'Curated worlds, designed for calm and wonder.'
         '</p>',
         unsafe_allow_html=True,
@@ -536,9 +584,9 @@ elif mode == "🌿 Explore Worlds":
 # MODE C: GENTLE GAMES
 # ============================================================
 elif mode == "🕊️ Gentle Games":
-    st.markdown('<p class="loom-title">🕊️ Gentle Games</p>', unsafe_allow_html=True)
+    st.markdown('<p class="niannian-title">🕊️ Gentle Games</p>', unsafe_allow_html=True)
     st.markdown(
-        '<p class="loom-subtitle">'
+        '<p class="niannian-subtitle">'
         'No timers. No fail states. Just gentle interaction.'
         '</p>',
         unsafe_allow_html=True,
@@ -627,7 +675,7 @@ elif mode == "🕊️ Gentle Games":
 # ============================================================
 st.divider()
 st.caption(
-    "Loom v0.1 · Worlds That Remember You · "
+    "念念 v0.1 · Worlds That Remember You · "
     "[GitHub](https://github.com/SpencerRaw/loom) · "
     "Prototype — not for production use"
 )

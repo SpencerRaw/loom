@@ -1,4 +1,4 @@
-"""Procedural World Generation for Loom.
+"""Procedural World Generation for 念念.
 
 Generates tile-based explorable worlds from simple parameters.
 Each world is a 2D grid with terrain, objects, and interactive elements.
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import random
 import math
+import os
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Optional
@@ -156,7 +157,7 @@ class World:
 
 
 class WorldGenerator:
-    """Procedural world generator for Loom.
+    """Procedural world generator for 念念.
 
     Uses layered noise, cellular automata, and theme-based object placement
     to generate warm, natural-feeling tile-based worlds.
@@ -317,14 +318,69 @@ class WorldGenerator:
         ])
 
 
-def generate_photo_world(photo_description: str, seed: Optional[int] = None) -> World:
-    """Generate a world inspired by a photo description.
+def generate_photo_world(photo_description: str, seed: Optional[int] = None,
+                         image_path: Optional[str] = None) -> World:
+    """Generate a world from a photo or description.
 
-    In production, this would use a Genie-style world model to generate
-    a world from the actual image. For MVP, we map descriptions to themes
-    and add description-specific details.
+    Two-tier strategy:
+    1. If image_path provided + Marble API key available, use World Labs API
+    2. Otherwise, fall back to procedural keyword-matching generation
+
+    Args:
+        photo_description: User's description of the photo
+        seed: Random seed for reproducibility
+        image_path: Optional path to the uploaded image file
+
+    Returns:
+        A World object (either from Marble or procedural fallback)
     """
-    # Simple keyword matching for MVP
+    from .marble_api import get_client, GeneratedWorld
+    from dataclasses import replace
+
+    # Try Marble API if we have an image
+    marble_world = None
+    if image_path and os.path.exists(image_path):
+        try:
+            client = get_client()
+            op = client.generate_from_image_file(
+                image_path=image_path,
+                text_prompt=photo_description,
+                display_name=f"Photo: {photo_description[:40]}",
+            )
+            client.wait_for_completion(op)
+            marble_world = client.get_world(op.world_id) if op.world_id else None
+        except Exception as e:
+            # Silently fall back to procedural generation
+            pass
+
+    # If Marble succeeded, wrap the result in our World model
+    if marble_world:
+        # Generate a matching procedural world as the exploration layer
+        # (the Marble world is rendered separately via embed_url)
+        description_lower = photo_description.lower()
+        if any(w in description_lower for w in ["garden", "flower", "plant", "yard"]):
+            theme = WorldTheme.GARDEN
+        elif any(w in description_lower for w in ["forest", "tree", "wood", "woods"]):
+            theme = WorldTheme.FOREST
+        elif any(w in description_lower for w in ["sea", "beach", "ocean", "coast"]):
+            theme = WorldTheme.SEASIDE
+        elif any(w in description_lower for w in ["village", "street", "town", "home"]):
+            theme = WorldTheme.VILLAGE
+        else:
+            theme = WorldTheme.GARDEN
+
+        gen = WorldGenerator(seed)
+        world = gen.generate(theme, name=f"Photo: {photo_description[:30]}")
+        # Attach the Marble world data
+        world.interactive_elements.append({
+            "type": "marble_world",
+            "world_id": marble_world.id,
+            "embed_url": marble_world.embed_url,
+            "name": marble_world.name,
+        })
+        return world
+
+    # Fallback: keyword matching (original behavior)
     description_lower = photo_description.lower()
 
     if any(w in description_lower for w in ["garden", "flower", "plant", "yard"]):
@@ -340,13 +396,11 @@ def generate_photo_world(photo_description: str, seed: Optional[int] = None) -> 
     elif any(w in description_lower for w in ["zen", "peace", "quiet", "calm", "meditate"]):
         theme = WorldTheme.ZEN
     else:
-        # Default: pick the most universally pleasant theme
         theme = WorldTheme.GARDEN
 
     gen = WorldGenerator(seed)
     world = gen.generate(theme, name=f"From your photo: {photo_description[:30]}")
 
-    # Add description-specific elements if keywords match
     if "bird" in description_lower and world.interactive_elements:
         for elem in world.interactive_elements:
             if elem["type"] == "bird":

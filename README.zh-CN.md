@@ -1,12 +1,12 @@
 > 🌐 [English](README.md) | **中文**
 
-# Loom 织界 🧵🌍
+# 念念 NianNian 🧵🌍
 
 **专为老年人设计的AI世界模型**——用手机对准一张记忆，走进一个记得你的世界。
 
 ## 这是什么？
 
-Loom 把一张照片变成一个可以探索的、活生生的世界——为65岁以上人群从头设计。不需要VR头显。不需要手柄。没有时间压力。只有你的手机、你的声音，和一个认识你的世界。
+念念把一张照片变成一个可以探索的、活生生的世界——为65岁以上人群从头设计。不需要VR头显。不需要手柄。没有时间压力。只有你的手机、你的声音，和一个认识你的世界。
 
 **三种模式：**
 - 📸 **照片→世界**：拍一张照，走进生成的3D场景
@@ -18,8 +18,8 @@ Loom 把一张照片变成一个可以探索的、活生生的世界——为65�
 ## 快速开始
 
 ```bash
-git clone https://github.com/SpencerRaw/loom.git
-cd loom
+git clone https://github.com/SpencerRaw/niannian.git
+cd niannian
 pip install -r requirements.txt
 streamlit run app/streamlit_app.py
 ```
@@ -27,7 +27,7 @@ streamlit run app/streamlit_app.py
 ## 项目结构
 
 ```
-loom/
+niannian/
 ├── PLAN.md                   # 产品计划与架构设计
 ├── README.md / README.zh-CN.md
 ├── requirements.txt
